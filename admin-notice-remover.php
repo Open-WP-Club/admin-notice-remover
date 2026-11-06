@@ -2,6 +2,7 @@
 
 /**
  * Plugin Name: Admin Notice Remover
+ * Tested up to: 7.1.4
  * Description: Removes specific admin notices from WordPress admin panel
  * Version: 1.0
  * Author: Your Name
