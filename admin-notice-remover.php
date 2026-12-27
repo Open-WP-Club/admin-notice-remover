@@ -4,8 +4,10 @@
  * Plugin Name: Admin Notice Remover
  * Tested up to: 7.1.4
  * Description: Removes specific admin notices from WordPress admin panel
- * Version: 1.0
- * Author: Your Name
+ * Version: 1.1.0
+ * Author: OpenWPClub
+ * Author URI: https://openwpclub.com/
+ * License: GPL-2.0-or-later
  */
 
 // Exit if accessed directly
@@ -13,110 +15,115 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+/**
+ * Hides the notices listed in notices-config.php.
+ *
+ * Each entry names a notice by 'class', 'id' or 'data-notice' and, with
+ * 'content_partial', by text it contains: all given parts must match.
+ * Entries without text are hidden with CSS before the page is drawn; entries
+ * with text are removed by a small script once they appear. The page HTML
+ * itself is never rewritten.
+ */
 class Admin_Notice_Remover
 {
     private $notices_to_remove = array();
-    private $cache_key = 'admin_notice_remover_cache';
-    private $cache_expiration = 3600; // 1 hour in seconds
 
     public function __construct()
     {
-        // Load notices from cache or config file
-        $this->load_notices();
+        $config_file = __DIR__ . '/notices-config.php';
+        $notices = file_exists($config_file) ? include $config_file : array();
+        $this->notices_to_remove = is_array($notices) ? array_values(array_filter($notices, 'is_array')) : array();
 
-        // Hook into WordPress with high priority
-        add_action('admin_notices', array($this, 'remove_notices'), 9999);
-        add_action('network_admin_notices', array($this, 'remove_notices'), 9999);
-        add_action('all_admin_notices', array($this, 'remove_notices'), 9999);
+        add_action('admin_head', array($this, 'print_styles'));
+        add_action('admin_footer', array($this, 'print_script'));
     }
 
     /**
-     * Load notices from cache or config file
+     * CSS selector of an entry, or '' when it names no element.
      */
-    private function load_notices()
+    private static function selector(array $notice)
     {
-        // Try to get from cache first
-        $cached_notices = wp_cache_get($this->cache_key);
+        $selector = '';
+        if (!empty($notice['id'])) {
+            $selector .= '#' . self::css_ident($notice['id']);
+        }
+        // Part of the class attribute, as in earlier versions: "themeisle"
+        // also matches "themeisle-sale".
+        if (!empty($notice['class']) && self::css_ident($notice['class']) !== '') {
+            $selector .= '[class*="' . self::css_ident($notice['class']) . '"]';
+        }
+        if (!empty($notice['data-notice']) && self::css_ident($notice['data-notice']) !== '') {
+            $selector .= '[data-notice="' . self::css_ident($notice['data-notice']) . '"]';
+        }
+        return $selector;
+    }
 
-        if (false !== $cached_notices) {
-            $this->notices_to_remove = $cached_notices;
+    private static function css_ident($value)
+    {
+        return preg_replace('/[^A-Za-z0-9_-]/', '', (string) $value);
+    }
+
+    public function print_styles()
+    {
+        $selectors = array();
+        foreach ($this->notices_to_remove as $notice) {
+            $selector = self::selector($notice);
+            if ($selector !== '' && empty($notice['content_partial'])) {
+                $selectors[] = $selector;
+            }
+        }
+        if ($selectors) {
+            // Selectors are built from letters, digits, "-" and "_" only; HTML
+            // escaping would turn their quotes into entities CSS cannot read.
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            echo '<style id="admin-notice-remover">' . implode(',', $selectors) . '{display:none!important}</style>' . "\n";
+        }
+    }
+
+    public function print_script()
+    {
+        $rules = array();
+        foreach ($this->notices_to_remove as $notice) {
+            if (empty($notice['content_partial'])) {
+                continue;
+            }
+            $rules[] = array(
+                // Without a selector, only notice boxes are searched.
+                'selector' => self::selector($notice) ?: '.notice, .update-nag, .updated, .error',
+                'text' => (string) $notice['content_partial'],
+            );
+        }
+        if (!$rules) {
             return;
         }
-
-        // If not in cache, load from config file
-        $config_file = dirname(__FILE__) . '/notices-config.php';
-        if (file_exists($config_file)) {
-            $notices = include $config_file;
-            if (is_array($notices)) {
-                $this->notices_to_remove = $notices;
-                // Cache the notices
-                wp_cache_set($this->cache_key, $this->notices_to_remove, '', $this->cache_expiration);
-            }
-        }
-    }
-
-    /**
-     * Remove specified notices from the page
-     */
-    public function remove_notices()
-    {
-        if (empty($this->notices_to_remove)) {
-            return;
-        }
-
-        ob_start(function ($output) {
-            static $processed = false;
-            if ($processed) {
-                return $output;
-            }
-            $processed = true;
-
-            $dom = new DOMDocument();
-            libxml_use_internal_errors(true);
-            $dom->loadHTML($output, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
-            libxml_clear_errors();
-
-            $xpath = new DOMXPath($dom);
-
-            foreach ($this->notices_to_remove as $notice) {
-                $elements = $xpath->query("//*[contains(@class, '" . $notice['class'] . "')]");
-                foreach ($elements as $element) {
-                    $element->parentNode->removeChild($element);
-                }
-
-                if (!empty($notice['content_partial'])) {
-                    $elements = $xpath->query("//*[contains(text(), '" . $notice['content_partial'] . "')]");
-                    foreach ($elements as $element) {
-                        $parent = $element;
-                        while ($parent && !$this->is_notice_wrapper($parent)) {
-                            $parent = $parent->parentNode;
+        ?>
+        <script id="admin-notice-remover">
+        (function () {
+            var rules = <?php echo wp_json_encode($rules); ?>;
+            function sweep(root) {
+                rules.forEach(function (rule) {
+                    root.querySelectorAll(rule.selector).forEach(function (el) {
+                        if (el.outerHTML.indexOf(rule.text) !== -1) {
+                            el.remove();
                         }
-                        if ($parent) {
-                            $parent->parentNode->removeChild($parent);
-                        }
-                    }
-                }
+                    });
+                });
             }
-
-            return $dom->saveHTML();
-        });
-    }
-
-    private function is_notice_wrapper($element)
-    {
-        return $element->nodeType === XML_ELEMENT_NODE &&
-            (strpos($element->getAttribute('class'), 'notice') !== false ||
-                strpos($element->getAttribute('class'), 'update-nag') !== false);
-    }
-
-    /**
-     * Clear the notices cache
-     */
-    public function clear_cache()
-    {
-        wp_cache_delete($this->cache_key);
+            sweep(document);
+            // Some notices are added or moved by scripts after the page loads.
+            var queued = false;
+            new MutationObserver(function () {
+                if (queued) return;
+                queued = true;
+                requestAnimationFrame(function () { queued = false; sweep(document); });
+            }).observe(document.body, { childList: true, subtree: true });
+        })();
+        </script>
+        <?php
     }
 }
 
 // Initialize the plugin
-$admin_notice_remover = new Admin_Notice_Remover();
+if (is_admin()) {
+    $admin_notice_remover = new Admin_Notice_Remover();
+}
