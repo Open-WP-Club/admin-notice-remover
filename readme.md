@@ -46,8 +46,8 @@ return array(
 
 ## Requirements
 
-- WordPress 4.7 or higher
-- PHP 7.0 or higher
+- WordPress 6.8 or higher
+- PHP 8.2 or higher
 
 ## Frequently Asked Questions
 

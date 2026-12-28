@@ -8,6 +8,10 @@
  * Author: OpenWPClub
  * Author URI: https://openwpclub.com/
  * License: GPL-2.0-or-later
+ * Plugin URI: https://github.com/Open-WP-Club/admin-notice-remover
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Requires at least: 6.8
+ * Requires PHP: 8.2
  */
 
 // Exit if accessed directly
