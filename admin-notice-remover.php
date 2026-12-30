@@ -20,6 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+define( 'ADMIN_NOTICE_REMOVER_VERSION', '1.1.1' );
+
 /**
  * Hides the notices listed in notices-config.php.
  *
