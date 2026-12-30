@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpcs-baseline version="3.13.6">
+<violation file="admin-notice-remover.php" sniff="WordPress.Files.FileName.InvalidClassFileName" signature="9166a7b7093b6ef318e436c6b16866e360ab4381"/>
+<violation file="admin-notice-remover.php" sniff="WordPress.PHP.YodaConditions.NotYoda" signature="1ccc83b938c500a55846d23295c5cf2cd43c06e9"/>
+</phpcs-baseline>
+

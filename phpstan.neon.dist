@@ -1,0 +1,6 @@
+includes:
+	- vendor/openwpclub/dev-tools/phpstan/openwpclub.neon
+
+parameters:
+	paths:
+		- admin-notice-remover.php
